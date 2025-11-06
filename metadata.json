@@ -1,0 +1,5 @@
+{
+  "name": "Saima Villas Community Portal",
+  "description": "A comprehensive community portal for Saima Villas residents. This app allows users to locate villas, post and view community advertisements with PIN protection, submit and track complaints, view management updates, and access a list of rated emergency contacts. It also includes an admin panel for site management.",
+  "requestFramePermissions": []
+}
