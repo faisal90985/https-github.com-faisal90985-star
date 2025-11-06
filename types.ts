@@ -14,18 +14,17 @@ export interface Villa {
   block: string;
   direction: string;
   number: string;
-  ownerName: string;
   mapLink: string;
 }
 
 export interface Ad {
   id: string;
+  villa: string;
   title: string;
   description: string;
   phone: string;
   category: string;
   expiry: number;
-  pin?: string;
   timestamp: string;
   poolTime?: string;
   poolSeats?: number;
@@ -42,7 +41,6 @@ export interface Complaint {
   noted: boolean;
   resolved: boolean;
   resolvedDate?: string;
-  pin?: string;
   timestamp: string;
 }
 
@@ -60,8 +58,6 @@ export interface EmergencyContact {
     name: string;
     phone: string;
     description: string;
-    likes: number;
-    dislikes: number;
     timestamp: string;
 }
 

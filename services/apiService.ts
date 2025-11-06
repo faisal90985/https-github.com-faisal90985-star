@@ -7,7 +7,8 @@ const mapObjectKeysToCamelCase = (obj: any): any => {
         return obj;
     }
     return Object.keys(obj).reduce((acc, key) => {
-        const camelKey = key.charAt(0).toLowerCase() + key.slice(1);
+        // Special case for 'ID' to become 'id', otherwise convert first letter to lower case.
+        const camelKey = key === 'ID' ? 'id' : key.charAt(0).toLowerCase() + key.slice(1);
         acc[camelKey] = obj[key];
         return acc;
     }, {} as any);

@@ -1,29 +1,25 @@
-
 import React, { useState, useEffect, useCallback } from 'react';
 import { Ad } from '../types';
 import { callGoogleScript } from '../services/apiService';
-import { PinModal } from './PinModal';
 import { AD_EXPIRY_HOURS } from '../constants';
 
-const categories = ["All Ads", "Property", "Food", "Ladies Items", "Tution Center", "Missing Goods", "Health & Medicine", "Car Pooling", "Others"];
+const categories = ["All Ads", "Property", "Food", "Ladies Items", "Tution Center", "Missing Goods", "Health & Medicine", "Others"];
 
 export const Advertisements: React.FC = () => {
   const [ads, setAds] = useState<Ad[]>([]);
   const [filteredAds, setFilteredAds] = useState<Ad[]>([]);
   const [loading, setLoading] = useState(true);
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [isPinModalOpen, setIsPinModalOpen] = useState(false);
   const [currentAd, setCurrentAd] = useState<Partial<Ad>>({});
   const [editingAd, setEditingAd] = useState<Ad | null>(null);
   const [activeCategory, setActiveCategory] = useState("All Ads");
-  const [pinAction, setPinAction] = useState<{ type: 'submit' | 'edit' | 'delete', id?: string, callback: (pin: string) => void } | null>(null);
-
+  
   const fetchAds = useCallback(async () => {
     setLoading(true);
     try {
       const result = await callGoogleScript('getAds');
       const now = Date.now();
-      const validAds: Ad[] = Array.isArray(result) ? result.filter(ad => ad.expiry > now) : [];
+      const validAds: Ad[] = Array.isArray(result) ? result.filter(ad => ad.expiry > now).sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()) : [];
       setAds(validAds);
     } catch (error) {
       console.error("Error fetching ads:", error);
@@ -38,97 +34,128 @@ export const Advertisements: React.FC = () => {
   }, [fetchAds]);
 
   useEffect(() => {
-    if (activeCategory === "All Ads") {
-      setFilteredAds(ads);
-    } else {
-      setFilteredAds(ads.filter(ad => ad.category === activeCategory));
-    }
+    setFilteredAds(
+      activeCategory === "All Ads"
+        ? ads
+        : ads.filter(ad => ad.category === activeCategory)
+    );
   }, [ads, activeCategory]);
 
-  const handlePinSubmit = (pin: string) => {
-    if (pinAction) {
-        pinAction.callback(pin);
-    }
-    setIsPinModalOpen(false);
-    setPinAction(null);
-  };
-  
-  const submitAd = async (pin: string) => {
-    const expiry = Date.now() + AD_EXPIRY_HOURS * 60 * 60 * 1000;
-    const adData = { ...currentAd, expiry, pin };
+  const submitAd = async () => {
     const action = editingAd ? 'updateAd' : 'postAd';
-    if (editingAd) adData.id = editingAd.id;
+    let adData: Record<string, any>;
+
+    if (editingAd) {
+      adData = {
+        id: editingAd.id,
+        villa: currentAd.villa,
+        title: currentAd.title,
+        description: currentAd.description,
+        phone: currentAd.phone,
+        category: currentAd.category,
+      };
+    } else {
+      const expiry = Date.now() + AD_EXPIRY_HOURS * 60 * 60 * 1000;
+      adData = {
+        villa: currentAd.villa,
+        title: currentAd.title,
+        description: currentAd.description,
+        phone: currentAd.phone,
+        category: currentAd.category,
+        expiry: expiry,
+      };
+    }
+    
+    Object.keys(adData).forEach(key => {
+        if (adData[key] === undefined || adData[key] === null) {
+            delete adData[key];
+        }
+    });
 
     try {
-        await callGoogleScript(action, adData);
-        setIsFormOpen(false);
-        setEditingAd(null);
-        setCurrentAd({});
-        fetchAds();
+      setLoading(true);
+      await callGoogleScript(action, adData);
+      setIsFormOpen(false);
+      setEditingAd(null);
+      setCurrentAd({});
+      fetchAds();
     } catch (error) {
-        alert(`Failed to submit ad: ${error}`);
+      alert(`Failed to submit ad: ${(error as Error).message}`);
+      setLoading(false);
     }
   };
 
-  const deleteAd = async (pin: string) => {
-    const id = pinAction?.id;
+  const deleteAd = async (id: string) => {
     if (!id) return;
-    
-    const adToDelete = ads.find(ad => ad.id === id);
-    if(adToDelete?.pin && adToDelete.pin.toString() !== pin) {
-        alert('Invalid PIN!');
-        return;
-    }
-
     try {
-        await callGoogleScript('deleteAd', { id });
-        fetchAds();
+      setLoading(true);
+      await callGoogleScript('deleteAd', { id });
+      fetchAds();
     } catch (error) {
-        alert(`Failed to delete ad: ${error}`);
+      alert(`Failed to delete ad: ${(error as Error).message}`);
+      setLoading(false);
     }
   };
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setPinAction({
-        type: editingAd ? 'edit' : 'submit',
-        callback: submitAd
-    });
-    setIsPinModalOpen(true);
+    submitAd();
   };
 
   const openEditForm = (ad: Ad) => {
-    setEditingAd(ad);
-    setCurrentAd(ad);
-    setIsFormOpen(true);
+    if (!ad.villa) { // Legacy ad handling
+        if (window.confirm("This is an older ad without a villa number. Do you want to edit it? You'll need to add a villa number.")) {
+            setEditingAd(ad);
+            setCurrentAd(ad);
+            setIsFormOpen(true);
+        }
+        return;
+    }
+    
+    // New ad with villa number verification
+    const enteredVilla = window.prompt("To edit this ad, please enter your villa number (e.g., A-01):");
+    if (enteredVilla === null) return; // User cancelled
+    
+    const normalizedEnteredVilla = enteredVilla.trim().toUpperCase().replace(/\s/g, '');
+    const normalizedAdVilla = ad.villa.trim().toUpperCase().replace(/\s/g, '');
+
+    if (normalizedEnteredVilla === normalizedAdVilla) {
+        setEditingAd(ad);
+        setCurrentAd(ad);
+        setIsFormOpen(true);
+    } else {
+        alert("Incorrect villa number. You cannot edit this ad.");
+    }
   };
   
-  const handleEditClick = (ad: Ad) => {
-    setPinAction({
-        type: 'edit',
-        id: ad.id,
-        callback: (pin) => {
-            if (ad.pin && ad.pin.toString() === pin) {
-                openEditForm(ad);
-            } else {
-                alert("Invalid PIN!");
-            }
-        }
-    });
-    setIsPinModalOpen(true);
-  }
-
   const handleDeleteClick = (ad: Ad) => {
-    setPinAction({
-        type: 'delete',
-        id: ad.id,
-        callback: deleteAd
-    });
-    setIsPinModalOpen(true);
-  }
+    if (!ad.villa) { // Legacy ad handling
+        if (window.confirm('This is an older ad without a villa number. Are you sure you want to permanently delete it?')) {
+            deleteAd(ad.id);
+        }
+        return;
+    }
+
+    // New ad with villa number verification
+    const enteredVilla = window.prompt("To delete this ad, please enter your villa number (e.g., A-01):");
+    if (enteredVilla === null) return; // User cancelled
+    
+    const normalizedEnteredVilla = enteredVilla.trim().toUpperCase().replace(/\s/g, '');
+    const normalizedAdVilla = ad.villa.trim().toUpperCase().replace(/\s/g, '');
+
+    if (normalizedEnteredVilla === normalizedAdVilla) {
+        if (window.confirm('Are you sure you want to permanently delete this ad?')) {
+            deleteAd(ad.id);
+        }
+    } else {
+        alert("Incorrect villa number. You cannot delete this ad.");
+    }
+  };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    setCurrentAd({ ...currentAd, [e.target.name]: e.target.value });
+    const { name, value, type } = e.target;
+    const isNumber = type === 'number';
+    setCurrentAd({ ...currentAd, [name]: isNumber && value !== '' ? Number(value) : value });
   };
   
   const AdCard: React.FC<{ad: Ad}> = ({ ad }) => {
@@ -136,26 +163,23 @@ export const Advertisements: React.FC = () => {
     return (
         <div className="bg-white rounded-lg p-5 shadow-lg border border-gray-200 relative">
             <div className="absolute top-3 right-3 flex gap-2">
-                <button onClick={() => handleEditClick(ad)} className="w-8 h-8 rounded-full bg-yellow-400 text-white flex items-center justify-center hover:bg-yellow-500 transition-colors">✏️</button>
-                <button onClick={() => handleDeleteClick(ad)} className="w-8 h-8 rounded-full bg-danger text-white flex items-center justify-center hover:bg-red-700 transition-colors">🗑️</button>
+                <button onClick={() => openEditForm(ad)} className="w-8 h-8 rounded-full bg-yellow-400 text-white flex items-center justify-center hover:bg-yellow-500 transition-colors" aria-label="Edit Ad">✏️</button>
+                <button onClick={() => handleDeleteClick(ad)} className="w-8 h-8 rounded-full bg-danger text-white flex items-center justify-center hover:bg-red-700 transition-colors" aria-label="Delete Ad">🗑️</button>
             </div>
             <div className="flex justify-between items-start mb-3 pb-3 border-b">
                 <h3 className="text-xl font-bold text-primary pr-16">{ad.title}</h3>
                 <span className="bg-primary-light text-primary text-xs font-semibold px-2 py-1 rounded-full whitespace-nowrap">{ad.category}</span>
             </div>
-            {ad.category === 'Car Pooling' && (
-                 <div className="text-sm bg-gray-50 p-3 rounded-md mb-3 border text-gray-600">
-                    <p><strong>Time:</strong> {ad.poolTime || 'N/A'}</p>
-                    <p><strong>Seats:</strong> {ad.poolSeats || 'N/A'}</p>
-                    <p><strong>Area:</strong> {ad.poolArea || 'N/A'}</p>
-                    <p><strong>Charges:</strong> {ad.poolCharges ? `Rs. ${ad.poolCharges}` : 'N/A'}</p>
-                    <p><strong>Car:</strong> {ad.poolCar || 'N/A'}</p>
-                </div>
-            )}
-            <p className="text-gray-600 mb-4">{ad.description}</p>
+            <p className="text-gray-600 mb-4 whitespace-pre-wrap">{ad.description}</p>
             <div className="flex justify-between items-center text-sm">
-                <a href={`tel:${ad.phone}`} className="font-semibold text-primary hover:underline">{ad.phone}</a>
-                <span className="text-red-500 font-medium">Expires in {hoursLeft}h</span>
+                <div>
+                    <a href={`tel:${ad.phone}`} className="inline-flex items-center gap-2 font-semibold text-primary hover:underline">
+                        <span role="img" aria-label="Phone">📞</span>
+                        {ad.phone}
+                    </a>
+                    {ad.villa && <p className="text-xs text-gray-500 mt-1">From Villa: <span className="font-medium">{ad.villa}</span></p>}
+                </div>
+                <span className="text-red-500 font-medium">Expires in ~{hoursLeft}h</span>
             </div>
         </div>
     );
@@ -170,10 +194,10 @@ export const Advertisements: React.FC = () => {
             </button>
         </div>
 
-        <div className="flex flex-wrap gap-2 mb-6">
+        <div className="flex overflow-x-auto gap-2 mb-6 pb-2">
             {categories.map(cat => (
                 <button key={cat} onClick={() => setActiveCategory(cat)} 
-                className={`px-4 py-2 text-sm font-medium rounded-full transition-colors ${activeCategory === cat ? 'bg-primary text-white' : 'bg-white text-gray-700 border'}`}>
+                className={`px-4 py-2 text-sm font-medium rounded-full transition-colors flex-shrink-0 ${activeCategory === cat ? 'bg-primary text-white' : 'bg-white text-gray-700 border'}`}>
                     {cat}
                 </button>
             ))}
@@ -181,24 +205,16 @@ export const Advertisements: React.FC = () => {
         
         {isFormOpen && (
             <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4">
-                <div className="bg-white rounded-lg p-6 w-full max-w-md animate-fade-in-up">
+                <div className="bg-white rounded-lg p-6 w-full max-w-md animate-fade-in-up overflow-y-auto max-h-full">
                     <h3 className="text-xl font-bold mb-4">{editingAd ? 'Edit' : 'Post'} Advertisement</h3>
                     <form onSubmit={handleFormSubmit}>
-                        {/* Form fields */}
+                        <input type="text" name="villa" placeholder="Your Villa Number (e.g., A-01)" value={currentAd.villa || ''} onChange={handleInputChange} required className="w-full p-2 border rounded mb-2" />
                         <select name="category" value={currentAd.category || ''} onChange={handleInputChange} required className="w-full p-2 border rounded mb-2">
+                           <option value="">Select Category</option>
                            {categories.slice(1).map(c => <option key={c} value={c}>{c}</option>)}
                         </select>
-                        {currentAd.category === 'Car Pooling' && (
-                            <>
-                               <input type="time" name="poolTime" placeholder="Time to Go" value={currentAd.poolTime || ''} onChange={handleInputChange} className="w-full p-2 border rounded mb-2" />
-                                <input type="number" name="poolSeats" placeholder="Seats Available" value={currentAd.poolSeats || ''} onChange={handleInputChange} className="w-full p-2 border rounded mb-2" />
-                                <input type="text" name="poolArea" placeholder="Area to Go" value={currentAd.poolArea || ''} onChange={handleInputChange} className="w-full p-2 border rounded mb-2" />
-                                <input type="number" name="poolCharges" placeholder="Per Seat Charges (Rs)" value={currentAd.poolCharges || ''} onChange={handleInputChange} className="w-full p-2 border rounded mb-2" />
-                                <input type="text" name="poolCar" placeholder="Car Make & Model" value={currentAd.poolCar || ''} onChange={handleInputChange} className="w-full p-2 border rounded mb-2" />
-                            </>
-                        )}
-                        <input type="text" name="title" placeholder="Title" value={currentAd.title || ''} onChange={handleInputChange} required className="w-full p-2 border rounded mb-2" />
-                        <textarea name="description" placeholder="Description" value={currentAd.description || ''} onChange={handleInputChange} required className="w-full p-2 border rounded mb-2"></textarea>
+                        <input type="text" name="title" placeholder="Title" value={currentAd.title || ''} onChange={handleInputChange} required className="w-full p-2 border rounded mb-2" maxLength={100}/>
+                        <textarea name="description" placeholder="Description" value={currentAd.description || ''} onChange={handleInputChange} required className="w-full p-2 border rounded mb-2" rows={4} maxLength={500}></textarea>
                         <input type="tel" name="phone" placeholder="Phone Number" value={currentAd.phone || ''} onChange={handleInputChange} required className="w-full p-2 border rounded mb-4" />
                         <div className="flex justify-end gap-2">
                             <button type="button" onClick={() => setIsFormOpen(false)} className="bg-gray-300 py-2 px-4 rounded">Cancel</button>
@@ -208,8 +224,6 @@ export const Advertisements: React.FC = () => {
                 </div>
             </div>
         )}
-        
-        {isPinModalOpen && <PinModal title={pinAction?.type === 'delete' ? 'Confirm Deletion' : 'Set Security PIN'} onClose={() => setIsPinModalOpen(false)} onVerify={handlePinSubmit} />}
         
         {loading ? (
              <p className="text-center text-gray-500">Loading ads...</p>

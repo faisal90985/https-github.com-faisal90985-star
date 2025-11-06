@@ -11,7 +11,6 @@ const generateVillaRange = (block: string, start: number, end: number, category:
             block: blockLetter,
             direction: direction,
             number: villaNumber,
-            ownerName: "",
             mapLink: DEFAULT_MAP_LINK
         };
     }
@@ -105,18 +104,4 @@ export const villaData = {
     ...generateVillaRange("B", 600, 619, "160", "Street 47", "B", "After entering M-9 gate, go straight after round about  take Left then Right– Maroon Camera icon on map"),
     ...generateVillaRange("B", 546, 572, "160", "Street Main", "B", "After entering M-9 gate, go straight after round about  go straight–  Left Hand Side Villas – Maroon ‘P’ icon on map"),
     ...generateVillaRange("B", 573, 599, "160", "Street 48", "B", "After entering M-9 gate, go straight after round about go straight  take 4th Left then Right– Yellow ‘P’ icon on map"),
-    "R-193": { category: "120 ONE UNIT", street: "Street 31", block: "B", ownerName: "Mr. Obaid Sadiq",  mapLink: DEFAULT_MAP_LINK },
-    "R-194": { category: "120 ONE UNIT", street: "Street 31", block: "B", ownerName: "Mr. Arif Abdullah",  mapLink: DEFAULT_MAP_LINK },
-    "R-214": { category: "120 ONE UNIT", street: "Street 31", block: "B", ownerName: "Mr. Junaid Tanoli",  mapLink: DEFAULT_MAP_LINK },
-    "R-354": { category: "120 ONE UNIT", street: "Street 35", block: "B", ownerName: "Mr. Jawwad Ahmed",  mapLink: DEFAULT_MAP_LINK },
-    "R-033": { category: "120 ONE UNIT", street: "Street 23", block: "A", ownerName: "Mr. Amir Nadeem",  mapLink: DEFAULT_MAP_LINK },
-    "R-029": { category: "120 ONE UNIT", street: "Street 23", block: "A", ownerName: "Mr. Khurram Khan",  mapLink: DEFAULT_MAP_LINK },
-    "R-348": { category: "120 ONE UNIT", street: "Street 35", block: "B", ownerName: "Mr. Saad Baig",  mapLink: DEFAULT_MAP_LINK },
-    "R1-390": { category: "120 Single Story", street: "Street 37", block: "B", ownerName: "Mr. Adnan Ahmed",  mapLink: DEFAULT_MAP_LINK },
-    "B-157": { category: "160", street: "Street 4", block: "A", ownerName: "Mr. Hamid Khan",  mapLink: DEFAULT_MAP_LINK },
-    "B-158": { category: "160", street: "Street 4", block: "A", ownerName: "Mr. Hamid Khan",  mapLink: DEFAULT_MAP_LINK },
-    "B-057": { category: "160", street: "Street 19", block: "A", ownerName: "Mr. Shahid Khan",  mapLink: DEFAULT_MAP_LINK },
-    "B-137": { category: "160", street: "Street 9", block: "A", ownerName: "Mr. Asad Abdullah",  mapLink: DEFAULT_MAP_LINK },
-    "B-301": { category: "160", street: "Street 11", block: "A", ownerName: "Mr. Asif Merchant",  mapLink: DEFAULT_MAP_LINK },
-    "B-108": { category: "160", street: "Street 8", block: "A", ownerName: "Mr. Muhammad Faisal",  mapLink: DEFAULT_MAP_LINK }
 };

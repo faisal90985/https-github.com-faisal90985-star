@@ -1,8 +1,6 @@
-
 import React, { useState, useEffect, useCallback } from 'react';
 import { Complaint } from '../types';
 import { callGoogleScript } from '../services/apiService';
-import { PinModal } from './PinModal';
 
 interface ComplaintsProps {
   isManagementLoggedIn: boolean;
@@ -14,14 +12,12 @@ export const Complaints: React.FC<ComplaintsProps> = ({ isManagementLoggedIn }) 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [currentComplaint, setCurrentComplaint] = useState<Partial<Complaint>>({});
   const [editingComplaint, setEditingComplaint] = useState<Complaint | null>(null);
-  const [isPinModalOpen, setIsPinModalOpen] = useState(false);
-  const [pinAction, setPinAction] = useState<{ type: string, id?: string, callback: (pin: string) => void } | null>(null);
-
+  
   const fetchComplaints = useCallback(async () => {
     setLoading(true);
     try {
       const result = await callGoogleScript('getComplaints');
-      setComplaints(Array.isArray(result) ? result : []);
+      setComplaints(Array.isArray(result) ? result.sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()) : []);
     } catch (error) {
       console.error("Error fetching complaints:", error);
     } finally {
@@ -33,98 +29,130 @@ export const Complaints: React.FC<ComplaintsProps> = ({ isManagementLoggedIn }) 
     fetchComplaints();
   }, [fetchComplaints]);
   
-  const handlePinSubmit = (pin: string) => {
-    pinAction?.callback(pin);
-    setIsPinModalOpen(false);
-    setPinAction(null);
-  };
-  
-  const submitComplaint = async (pin: string) => {
+  const submitComplaint = async () => {
     const action = editingComplaint ? 'updateComplaint' : 'postComplaint';
-    const complaintData = { ...currentComplaint, pin };
-    if (editingComplaint) complaintData.id = editingComplaint.id;
+    let complaintData: Record<string, any>;
+
+    if (editingComplaint) {
+        complaintData = {
+            id: editingComplaint.id,
+            villa: currentComplaint.villa,
+            title: currentComplaint.title,
+            description: currentComplaint.description,
+        };
+    } else {
+        complaintData = { ...currentComplaint };
+    }
+
+    Object.keys(complaintData).forEach(key => {
+        if (complaintData[key] === undefined || complaintData[key] === null) {
+            delete complaintData[key];
+        }
+    });
 
     try {
-        await callGoogleScript(action, complaintData);
-        setIsFormOpen(false);
-        setEditingComplaint(null);
-        setCurrentComplaint({});
-        fetchComplaints();
+      setLoading(true);
+      await callGoogleScript(action, complaintData);
+      setIsFormOpen(false);
+      setEditingComplaint(null);
+      setCurrentComplaint({});
+      fetchComplaints();
     } catch(error) {
-        alert(`Failed to submit complaint: ${error}`);
+      alert(`Failed to submit complaint: ${(error as Error).message}`);
+      setLoading(false);
     }
   };
 
-  const deleteComplaint = async (pin: string) => {
-    const id = pinAction?.id;
+  const deleteComplaint = async (id: string) => {
     if (!id) return;
-    
-    const complaintToDelete = complaints.find(c => c.id === id);
-    if(complaintToDelete?.pin && complaintToDelete.pin.toString() !== pin) {
-        alert('Invalid PIN!');
-        return;
-    }
-
     try {
-        await callGoogleScript('deleteComplaint', { id });
-        fetchComplaints();
+      setLoading(true);
+      await callGoogleScript('deleteComplaint', { id });
+      fetchComplaints();
     } catch(error) {
-        alert(`Failed to delete complaint: ${error}`);
+      alert(`Failed to delete complaint: ${(error as Error).message}`);
+      setLoading(false);
     }
   };
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setPinAction({
-      type: editingComplaint ? 'edit' : 'submit',
-      callback: submitComplaint
-    });
-    setIsPinModalOpen(true);
+    submitComplaint();
   };
   
-  const handleEditClick = (complaint: Complaint) => {
-     setPinAction({
-        type: 'edit',
-        id: complaint.id,
-        callback: (pin) => {
-            if (complaint.pin && complaint.pin.toString() === pin) {
-                setEditingComplaint(complaint);
-                setCurrentComplaint(complaint);
-                setIsFormOpen(true);
-            } else {
-                alert("Invalid PIN!");
-            }
+  const openEditForm = (complaint: Complaint) => {
+    if (!complaint.villa) {
+        if (window.confirm("This is an older complaint without a villa number. To edit it, you must add one. Continue?")) {
+            setEditingComplaint(complaint);
+            setCurrentComplaint(complaint);
+            setIsFormOpen(true);
         }
-    });
-    setIsPinModalOpen(true);
-  }
+        return;
+    }
+
+    const enteredVilla = window.prompt("To edit this complaint, please enter your villa number (e.g., A-01):");
+    if (enteredVilla === null) return; // User cancelled
+
+    const normalizedEnteredVilla = enteredVilla.trim().toUpperCase().replace(/\s/g, '');
+    const normalizedComplaintVilla = complaint.villa.trim().toUpperCase().replace(/\s/g, '');
+
+    if (normalizedEnteredVilla === normalizedComplaintVilla) {
+        setEditingComplaint(complaint);
+        setCurrentComplaint(complaint);
+        setIsFormOpen(true);
+    } else {
+        alert("Incorrect villa number. You cannot edit this complaint.");
+    }
+  };
 
   const handleDeleteClick = (complaint: Complaint) => {
-    setPinAction({
-      type: 'delete',
-      id: complaint.id,
-      callback: deleteComplaint
-    });
-    setIsPinModalOpen(true);
+    if (!complaint.villa) {
+        if (window.confirm('This is an older complaint without a villa number. Are you sure you want to permanently delete it?')) {
+            deleteComplaint(complaint.id);
+        }
+        return;
+    }
+      
+    const enteredVilla = window.prompt("To delete this complaint, please enter your villa number (e.g., A-01):");
+    if (enteredVilla === null) return; // User cancelled
+
+    const normalizedEnteredVilla = enteredVilla.trim().toUpperCase().replace(/\s/g, '');
+    const normalizedComplaintVilla = complaint.villa.trim().toUpperCase().replace(/\s/g, '');
+
+    if (normalizedEnteredVilla === normalizedComplaintVilla) {
+        if (window.confirm('Are you sure you want to permanently delete this complaint? This action cannot be undone.')) {
+            deleteComplaint(complaint.id);
+        }
+    } else {
+        alert("Incorrect villa number. You cannot delete this complaint.");
+    }
   };
   
   const handleStatusChange = async (id: string, field: 'noted' | 'resolved', value: boolean) => {
-      if(!isManagementLoggedIn) {
-          alert("Only management can update status.");
-          return;
-      }
-      const updateData: any = { id, [field]: value };
-      if(field === 'resolved' && value) {
-          updateData.resolvedDate = new Date().toISOString();
-      }
-      try {
-          await callGoogleScript('updateComplaintStatus', updateData);
-          fetchComplaints();
-      } catch (error) {
-          alert(`Failed to update status: ${error}`);
-          // Re-fetch to revert optimistic UI if needed
-          fetchComplaints();
-      }
+    if(!isManagementLoggedIn) {
+        alert("Only management can update status.");
+        return;
+    }
+    const updateData: any = { id, [field]: value };
+    if(field === 'resolved' && value) {
+        updateData.resolvedDate = new Date().toISOString();
+    } else if (field === 'resolved' && !value) {
+        updateData.resolvedDate = ''; // Clear the resolved date
+    }
+    
+    // Optimistic UI update
+    const originalComplaints = [...complaints];
+    setComplaints(complaints.map(c => c.id === id ? {...c, [field]: value} : c));
+
+    try {
+        await callGoogleScript('updateComplaintStatus', updateData);
+        // On success, we don't need to do anything as UI is already updated
+        // Optionally re-fetch to get server-confirmed state
+        fetchComplaints();
+    } catch (error) {
+        alert(`Failed to update status: ${error}`);
+        setComplaints(originalComplaints); // Revert on failure
+    }
   }
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -145,9 +173,9 @@ export const Complaints: React.FC<ComplaintsProps> = ({ isManagementLoggedIn }) 
           <div className="bg-white rounded-lg p-6 w-full max-w-md animate-fade-in-up">
             <h3 className="text-xl font-bold mb-4">{editingComplaint ? 'Edit' : 'Submit'} Complaint</h3>
             <form onSubmit={handleFormSubmit}>
-              <input type="text" name="villa" placeholder="Your Villa Number" value={currentComplaint.villa || ''} onChange={handleInputChange} required className="w-full p-2 border rounded mb-2" />
-              <input type="text" name="title" placeholder="Complaint Title" value={currentComplaint.title || ''} onChange={handleInputChange} required className="w-full p-2 border rounded mb-2" />
-              <textarea name="description" placeholder="Complaint Details" value={currentComplaint.description || ''} onChange={handleInputChange} required className="w-full p-2 border rounded mb-4"></textarea>
+              <input type="text" name="villa" placeholder="Your Villa Number (e.g., A-01)" value={currentComplaint.villa || ''} onChange={handleInputChange} required className="w-full p-2 border rounded mb-2" />
+              <input type="text" name="title" placeholder="Complaint Title" value={currentComplaint.title || ''} onChange={handleInputChange} required className="w-full p-2 border rounded mb-2" maxLength={100} />
+              <textarea name="description" placeholder="Complaint Details" value={currentComplaint.description || ''} onChange={handleInputChange} required className="w-full p-2 border rounded mb-4" rows={4} maxLength={500}></textarea>
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={() => setIsFormOpen(false)} className="bg-gray-300 py-2 px-4 rounded">Cancel</button>
                 <button type="submit" className="bg-primary text-white py-2 px-4 rounded">{editingComplaint ? 'Update' : 'Submit'}</button>
@@ -157,21 +185,19 @@ export const Complaints: React.FC<ComplaintsProps> = ({ isManagementLoggedIn }) 
         </div>
       )}
 
-      {isPinModalOpen && <PinModal title={pinAction?.type === 'delete' ? 'Confirm Deletion' : 'Set Security PIN'} onClose={() => setIsPinModalOpen(false)} onVerify={handlePinSubmit} />}
-
       {loading ? <p>Loading complaints...</p> : (
         <div className="space-y-4">
           {complaints.length > 0 ? complaints.map(complaint => (
             <div key={complaint.id} className="bg-white rounded-lg p-5 shadow-md border-l-4 border-warning relative">
               <div className="absolute top-3 right-3 flex gap-2">
-                 <button onClick={() => handleEditClick(complaint)} className="w-8 h-8 rounded-full bg-yellow-400 text-white flex items-center justify-center hover:bg-yellow-500">✏️</button>
-                 <button onClick={() => handleDeleteClick(complaint)} className="w-8 h-8 rounded-full bg-danger text-white flex items-center justify-center hover:bg-red-700">🗑️</button>
+                 <button onClick={() => openEditForm(complaint)} className="w-8 h-8 rounded-full bg-yellow-400 text-white flex items-center justify-center hover:bg-yellow-500" aria-label="Edit Complaint">✏️</button>
+                 <button onClick={() => handleDeleteClick(complaint)} className="w-8 h-8 rounded-full bg-danger text-white flex items-center justify-center hover:bg-red-700" aria-label="Delete Complaint">🗑️</button>
               </div>
               <div className="flex justify-between items-start mb-2">
                 <h3 className="text-xl font-bold text-warning pr-16">{complaint.title}</h3>
                 <span className="bg-orange-100 text-warning text-xs font-semibold px-2 py-1 rounded-full">{complaint.villa}</span>
               </div>
-              <p className="text-gray-600 mb-4">{complaint.description}</p>
+              <p className="text-gray-600 mb-4 whitespace-pre-wrap">{complaint.description}</p>
               <div className="flex items-center gap-6">
                 <label className="flex items-center gap-2 cursor-pointer">
                     <input type="checkbox" checked={complaint.noted} onChange={(e) => handleStatusChange(complaint.id, 'noted', e.target.checked)} disabled={!isManagementLoggedIn} className="h-5 w-5 rounded text-primary focus:ring-primary"/>
@@ -182,7 +208,8 @@ export const Complaints: React.FC<ComplaintsProps> = ({ isManagementLoggedIn }) 
                     <span>Resolved</span>
                 </label>
               </div>
-              <p className="text-xs text-gray-400 mt-3">Submitted: {new Date(complaint.timestamp).toLocaleDateString()}</p>
+              <p className="text-xs text-gray-400 mt-3">Submitted: {new Date(complaint.timestamp).toLocaleString()}</p>
+              {complaint.resolvedDate && <p className="text-xs text-green-600">Resolved: {new Date(complaint.resolvedDate).toLocaleString()}</p>}
             </div>
           )) : (
              <div className="text-center py-10 bg-white rounded-lg shadow">

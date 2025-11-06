@@ -1,5 +1,4 @@
-
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState } from 'react';
 import { VillaLocator } from './components/VillaLocator';
 import { Advertisements } from './components/Advertisements';
 import { Management } from './components/Management';
@@ -9,6 +8,7 @@ import { Admin } from './components/Admin';
 import { Header } from './components/Header';
 import { BottomNav } from './components/BottomNav';
 import { MasjidModal } from './components/MasjidModal';
+import { MartModal } from './components/MartModal';
 import { Tab } from './types';
 
 const App: React.FC = () => {
@@ -42,6 +42,7 @@ const App: React.FC = () => {
         {renderContent()}
       </main>
       <MasjidModal isAdmin={isAdminLoggedIn} />
+      <MartModal />
       <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
     </div>
   );
